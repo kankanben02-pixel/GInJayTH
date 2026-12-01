@@ -1087,18 +1087,156 @@ const BW_COL_BG={purple:"#efe3fb",yellow:"#fff3ab",white:"#fffdf9"};
 /* [สีเทป, ใช้กับการ์ดสีไหนไม่ได้ (กันสีกลืนกัน)] */
 const BW_TAPE=[["rgba(244,143,177,.85)",""],["rgba(179,157,219,.85)","purple"],["rgba(255,213,79,.8)","yellow"],["rgba(129,199,170,.85)",""],["rgba(129,190,232,.85)",""]];
 let bwCol="white";
+/* ---------- ส่งออกรูปการ์ดคำอวยพรเป็น ZIP (เฉพาะ Admin / Head Admin) ----------
+   วาดการ์ดแต่ละใบเป็นรูป PNG พื้นหลังโปร่งใส ความกว้าง 1280px (เอาไปจัดหน้าเองใน Canva / Photoshop / InDesign ได้)
+   ใน ZIP มี cards.csv (ชื่อ ผู้รับ ของขวัญ วันที่ ข้อความ) ให้ด้วย */
+const BW_PAPER={purple:["#ecdffc","#d3b9f2","#b48be6"],yellow:["#fff2a8","#ecd45c","#dcb82e"],white:["#fffdf9","#e6dcec","#d2bfe8"]};
+const BW_FONT="'Mali','Loma','Noto Sans Thai',sans-serif";
+function bwPlain(s){const t=document.createElement("textarea");t.innerHTML=String(s==null?"":s);return t.value;}
+function bwRR(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function bwWrap(c,text,maxW){
+  const seg=typeof Intl!=="undefined"&&Intl.Segmenter?new Intl.Segmenter("th",{granularity:"word"}):null,out=[];
+  String(text).split("\n").forEach(par=>{
+    const parts=seg?[...seg.segment(par)].map(s=>s.segment):Array.from(par);
+    let line="";
+    parts.forEach(p=>{
+      if(c.measureText(line+p).width<=maxW){line+=p;return;}
+      if(line.trim()){out.push(line);line="";p=p.replace(/^\s+/,"");}
+      if(c.measureText(p).width<=maxW){line=p;return;}
+      for(const ch of Array.from(p)){if(line&&c.measureText(line+ch).width>maxW){out.push(line);line="";}line+=ch;}
+    });
+    out.push(line);
+  });
+  return out;
+}
+function bwLoadImg(u){return new Promise(r=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u;});}
+function bwDrawTape(c,W,s){
+  const pos=s.cls==="tc"?[W/2-31,-11]:s.cls==="tl"?[-19,-6]:[W+19-62,-6];
+  c.save();c.translate(pos[0]+31,pos[1]+10);c.rotate(s.r*Math.PI/180);c.translate(-31,-10);
+  c.beginPath();[[0,0],[62,0],[60,5],[62,10],[60,15],[62,20],[0,20],[2,15],[0,10],[2,5]].forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();
+  c.shadowColor="rgba(50,30,70,.3)";c.shadowBlur=3;c.shadowOffsetY=1;c.fillStyle=s.tc;c.globalAlpha=.84;c.fill();
+  c.shadowColor="transparent";c.clip();
+  if(s.pat==="a"){c.fillStyle="rgba(255,255,255,.4)";for(let k=-24;k<80;k+=12){c.beginPath();c.moveTo(k,0);c.lineTo(k+6,0);c.lineTo(k-14,20);c.lineTo(k-20,20);c.closePath();c.fill();}}
+  else if(s.pat==="b"){c.fillStyle="rgba(255,255,255,.8)";for(let y=4.5;y<20;y+=9)for(let x=4.5;x<62;x+=9){c.beginPath();c.arc(x,y,1.5,0,6.283);c.fill();}}
+  else if(s.pat==="c"){c.fillStyle="rgba(255,255,255,.42)";for(let y=0;y<20;y+=10)c.fillRect(0,y,62,5);for(let x=0;x<62;x+=10)c.fillRect(x,0,5,20);}
+  c.restore();
+}
+/* วาดการ์ด 1 ใบ (หน้าตาตรงกับในเว็บ แต่ไม่เอียง) คืนค่าเป็น canvas */
+function bwDrawCard(w,gift,img,S){
+  const W=560,M=40,PX=24,F=BW_FONT;
+  const col=BW_COLS.includes(w.col)?w.col:"white",pp=BW_PAPER[col],paper=pp[0],edge=pp[1],stitch=pp[2];
+  const name=bwPlain(w.name||"Anonymous"),text=bwPlain(w.text||""),hh=bwHash(w.id);
+  const sr=((hh>>>18)%15)-7,dr=((hh>>>21)%17)-4,deco=w.to==="ginny"?"🎀":(w.to==="jayna"?"🍌":"💞");
+  const toTxt=(currLang==="th"?"ถึง ":"To ")+(w.to==="ginny"?"Ginny 🦙":w.to==="jayna"?"Jayna 🐒":"GinJay 🦙🐒");
+  const gname=bwPlain(P(gift,"n")),date=bwDate(w.at);
+  const m=document.createElement("canvas").getContext("2d");
+  m.font=`15px ${F}`;const lines=bwWrap(m,text,W-2*PX);
+  m.font=`700 17.5px ${F}`;const nl=bwWrap(m,"♡ "+name,W-2*PX-64);
+  const headH=Math.max(54,nl.length*24+22),y0=30+headH+12,H=y0+lines.length*27+10+42;
+  const cv=document.createElement("canvas");cv.width=(W+2*M)*S;cv.height=(H+2*M)*S;
+  const c=cv.getContext("2d");c.scale(S,S);c.translate(M,M);
+  /* กระดาษ + เงา + ลายจุด + ขอบ + เส้นปัก */
+  c.save();c.shadowColor="rgba(60,40,80,.3)";c.shadowBlur=18;c.shadowOffsetY=9;c.fillStyle=paper;bwRR(c,0,0,W,H,20);c.fill();c.restore();
+  c.save();bwRR(c,0,0,W,H,20);c.clip();c.fillStyle="rgba(255,255,255,.7)";
+  for(let y=12;y<H;y+=24)for(let x=12;x<W;x+=24){c.beginPath();c.arc(x,y,2.8,0,6.283);c.fill();}
+  c.restore();
+  c.strokeStyle=edge;c.lineWidth=1;bwRR(c,.5,.5,W-1,H-1,20);c.stroke();
+  c.save();c.strokeStyle=stitch;c.globalAlpha=.75;c.lineWidth=1.6;c.setLineDash([5,4]);bwRR(c,7,7,W-14,H-14,14);c.stroke();c.restore();
+  /* ชื่อ + ถึงใคร */
+  c.textAlign="left";c.textBaseline="alphabetic";c.font=`700 17.5px ${F}`;
+  nl.forEach((ln,i)=>{
+    const y=48+i*24;
+    if(i===0){c.fillStyle=stitch;c.fillText("♡",PX,y);const hw=c.measureText("♡ ").width;c.fillStyle="#4a2a78";c.fillText(ln.replace(/^♡ ?/,""),PX+hw,y);}
+    else{c.fillStyle="#4a2a78";c.fillText(ln,PX,y);}
+  });
+  c.font=`12.5px ${F}`;c.fillStyle="#726282";c.fillText(toTxt,PX,30+nl.length*24+12);
+  /* สติกเกอร์ของขวัญ */
+  const cx=W-PX-27,cy=57;
+  c.save();c.shadowColor="rgba(60,40,80,.28)";c.shadowBlur=7;c.shadowOffsetY=3;c.fillStyle="#fff";c.beginPath();c.arc(cx,cy,27,0,6.283);c.fill();c.restore();
+  c.strokeStyle="rgba(60,40,80,.08)";c.lineWidth=1;c.beginPath();c.arc(cx,cy,27.5,0,6.283);c.stroke();
+  c.save();c.translate(cx,cy);c.rotate(sr*Math.PI/180);
+  if(img)c.drawImage(img,-18,-18,36,36);
+  else{c.font=`25px ${F}`;c.textAlign="center";c.textBaseline="middle";c.fillStyle="#000";c.fillText(gift.e||"🎁",0,2);}
+  c.restore();
+  c.textAlign="left";c.textBaseline="alphabetic";c.font=`13px ${F}`;c.fillStyle="#f5b301";c.fillText("✦",cx-32,cy-19);
+  /* ข้อความบนเส้นบรรทัด */
+  c.font=`15px ${F}`;
+  lines.forEach((ln,i)=>{const t=y0+i*27;c.strokeStyle="rgba(90,60,130,.11)";c.lineWidth=1;c.beginPath();c.moveTo(PX,t+26.5);c.lineTo(W-PX,t+26.5);c.stroke();c.fillStyle="#2b1b38";c.fillText(ln,PX,t+19);});
+  /* ท้ายการ์ด: ป้ายของขวัญ + วันที่ */
+  const yf=y0+lines.length*27+10;
+  c.font=`12px ${F}`;const pw=c.measureText(gname).width+22;
+  c.fillStyle="rgba(255,255,255,.75)";bwRR(c,PX,yf+4,pw,20,10);c.fill();
+  c.fillStyle="#6b4a95";c.fillText(gname,PX+11,yf+18);
+  c.textAlign="right";c.fillStyle="#726282";c.fillText("♡ "+date,W-PX,yf+18);
+  /* เทป + ของน่ารักที่มุม */
+  bwTapeSpec(w.id,col).forEach(s=>bwDrawTape(c,W,s));
+  c.save();c.translate(W-4,H-1);c.rotate(dr*Math.PI/180);c.shadowColor="rgba(60,40,80,.28)";c.shadowBlur=2;c.shadowOffsetY=1;
+  c.font=`24px ${F}`;c.textAlign="center";c.textBaseline="middle";c.fillStyle="#000";c.fillText(deco,0,0);c.restore();
+  return cv;
+}
+/* สร้างไฟล์ ZIP แบบไม่บีบอัด (PNG บีบอัดอยู่แล้ว) ไม่ต้องพึ่งไลบรารีภายนอก */
+function bwZip(files){
+  const te=new TextEncoder(),T0=new Uint32Array(256);
+  for(let n=0;n<256;n++){let k=n;for(let j=0;j<8;j++)k=k&1?0xEDB88320^(k>>>1):k>>>1;T0[n]=k>>>0;}
+  const crc=d=>{let k=0xFFFFFFFF;for(let i=0;i<d.length;i++)k=T0[(k^d[i])&255]^(k>>>8);return (k^0xFFFFFFFF)>>>0;};
+  const n=new Date(),dd=((n.getFullYear()-1980)<<9|(n.getMonth()+1)<<5|n.getDate())&0xFFFF,tt=(n.getHours()<<11|n.getMinutes()<<5|(n.getSeconds()>>1))&0xFFFF;
+  const parts=[],cd=[];let off=0;
+  for(const f of files){
+    const nm=te.encode(f.name),cc=crc(f.data),sz=f.data.length;
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,tt,true);lh.setUint16(12,dd,true);lh.setUint32(14,cc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nm,f.data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,tt,true);ch.setUint16(14,dd,true);ch.setUint32(16,cc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cd.push(new Uint8Array(ch.buffer),nm);
+    off+=30+nm.length+sz;
+  }
+  const cds=cd.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cds,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:"application/zip"});
+}
+async function bkZip(){
+  if(!(cRole==="admin"||cRole==="head_admin"))return alert(T("เฉพาะ Admin / Head Admin","Admin / Head Admin only"));
+  const L=bkWishes();
+  if(!L.length)return alert(T("ยังไม่มีคำอวยพรให้ส่งออก","No blessings to export"));
+  if(L.length>200&&!confirm(T(`มี ${L.length} การ์ด อาจใช้เวลาสักครู่ และใช้หน่วยความจำมาก ทำต่อไหม?`,`${L.length} cards may take a while. Continue?`)))return;
+  const btn=document.getElementById("bkZipBtn"),old=btn?btn.textContent:"";
+  if(btn)btn.disabled=true;
+  try{
+    const t="สวัสดี ABC ๑๒๓ ♡";
+    await Promise.race([Promise.all([document.fonts.load(`15px "Mali"`,t),document.fonts.load(`700 17px "Mali"`,t)]),new Promise(r=>setTimeout(r,3000))]);
+    const imgs={},files=[],csv=["no,file,name,to,gift,date,color,text"];
+    for(let i=0;i<L.length;i++){
+      const w=L[i],g=BW_GIFTS.find(x=>x.id===w.gift)||BW_GIFTS[0];
+      if(btn)btn.textContent=`⏳ ${i+1}/${L.length}`;
+      if(g.img&&!(g.id in imgs))imgs[g.id]=await bwLoadImg(g.img);
+      const cv=bwDrawCard(w,g,g.img?imgs[g.id]:null,2),blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+      if(!blob)throw new Error("สร้างรูปไม่สำเร็จ (หน่วยความจำไม่พอ?)");
+      const fn=String(i+1).padStart(4,"0")+"_to-"+w.to+".png";
+      files.push({name:fn,data:new Uint8Array(await blob.arrayBuffer())});
+      csv.push([i+1,fn,bwPlain(w.name),w.to,bwPlain(P(g,"n")),bwDate(w.at),BW_COLS.includes(w.col)?w.col:"white",bwPlain(w.text)].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(","));
+      if(i%4===3)await new Promise(r=>setTimeout(r,0));
+    }
+    files.push({name:"cards.csv",data:new TextEncoder().encode("\ufeff"+csv.join("\r\n"))});
+    const url=URL.createObjectURL(bwZip(files)),a=document.createElement("a");
+    a.href=url;a.download="blessing-cards_"+new Date().toISOString().slice(0,10)+".zip";document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},5000);
+  }catch(e){alert("❌ "+e.message);}
+  finally{if(btn){btn.disabled=false;btn.textContent=old;}}
+}
 /* วันที่บนการ์ด: ไทย = 1 ธ.ค. 2569 · อังกฤษ = Dec 1, 2026 (เดิมเป็นรูปแบบ 12/1/2026 ที่อ่านสับสนว่าวันหรือเดือนมาก่อน) */
 function bwDate(t){const d=new Date(t);if(isNaN(d))return "";return currLang==="th"?`${d.getDate()} ${TH_M[d.getMonth()]} ${d.getFullYear()+543}`:`${EN_M[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;}
 function bwHash(s){let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}h^=h>>>13;h=Math.imul(h,0x5bd1e995);h^=h>>>15;return h>>>0;}
 /* เทปติดการ์ด: ตำแหน่ง (กลางบน / มุมซ้าย / มุมขวา / สองมุม) ลายเทป สี และองศา ต่างกันไปตาม id ของการ์ด (คงที่ ไม่สุ่มใหม่ทุกครั้ง) */
-function bwTape(id,col){
-  const h=bwHash(id),pool=BW_TAPE.filter(x=>x[1]!==col),pat="abcd",v=(h>>>3)%4,a=((h>>>6)%7)-3;
-  const t=(cls,k,r)=>`<i class="tp ${cls} tp${pat[(h>>>(k+4))%4]}" style="--tc:${pool[(h>>>k)%pool.length][0]};--r:${r}deg"></i>`;
-  if(v===0)return t("tc",9,a);
-  if(v===1)return t("tl",9,-38+a);
-  if(v===2)return t("tr",9,38+a);
-  return t("tl",9,-38+a)+t("tr",15,38-a);
+function bwTapeSpec(id,col){
+  const h=bwHash(id),pool=BW_TAPE.filter(x=>x[1]!==col),v=(h>>>3)%4,a=((h>>>6)%7)-3;
+  const t=(cls,k,r)=>({cls,pat:"abcd"[(h>>>(k+4))%4],tc:pool[(h>>>k)%pool.length][0],r});
+  if(v===0)return [t("tc",9,a)];
+  if(v===1)return [t("tl",9,-38+a)];
+  if(v===2)return [t("tr",9,38+a)];
+  return [t("tl",9,-38+a),t("tr",15,38-a)];
 }
+function bwTape(id,col){return bwTapeSpec(id,col).map(s=>`<i class="tp ${s.cls} tp${s.pat}" style="--tc:${s.tc};--r:${s.r}deg"></i>`).join("");}
 function setWishCol(id,c){
   if(cRole!=="head_admin"||!BW_COLS.includes(c))return;
   const w=BW_WISH.find(x=>x.id===id);if(!w)return;
@@ -2077,7 +2215,7 @@ try{
   document.head.appendChild(st);
   const hd=document.querySelector("#blessing .bday-box header");
   if(hd){
-    const b=document.createElement("button");b.className="chip";
+    const b=document.createElement("button");b.className="chip admin-only";
     b.style.cssText="margin-top:8px;background:linear-gradient(135deg,#ddd6fe,#fbcfe8 55%,#fef3c7);color:#5b21b6;font-weight:700";
     b.textContent="📖 หนังสือคำอวยพร";b.onclick=bkOpen;hd.appendChild(b);
     const n=document.createElement("div");n.style.cssText="font-size:13px;color:var(--muted);margin-top:6px";
@@ -2260,6 +2398,7 @@ function bkBuild(){
 function bkOpen(){
   let ov=document.getElementById("bookView");
   const isA=(cRole==="admin"||cRole==="head_admin");
+  if(!isA)return alert(T("เฉพาะ Admin / Head Admin","Admin / Head Admin only"));
   if(!ov){
     ov=document.createElement("div");ov.id="bookView";document.body.appendChild(ov);
     addEventListener("keydown",e=>{if(!ov.classList.contains("on"))return;if(e.key==="ArrowRight")bkShow(bkIdx+1);if(e.key==="ArrowLeft")bkShow(bkIdx-1);if(e.key==="Escape")bkClose();});
@@ -2270,7 +2409,7 @@ function bkOpen(){
   }
   const opt=(v,t,c)=>`<option value="${v}"${c===v?" selected":""}>${t}</option>`;
   const saved=bkSavedPhotos().length;
-  ov.innerHTML=`<div class="bk-bar"><button onclick="bkClose()">✕ ปิด</button><select onchange="bkScope=this.value;bkIdx=0;bkRefresh()">${opt("all","ทั้งหมด",bkScope)}${opt("ginny","ถึงจินนี่ + จินเจ",bkScope)}${opt("jayna","ถึงเจน่า + จินเจ",bkScope)}</select><select onchange="bkSort=this.value;bkIdx=0;bkRefresh()">${opt("old","เก่า → ใหม่",bkSort)}${opt("new","ใหม่ → เก่า",bkSort)}${opt("to","แยกตามผู้รับ",bkSort)}</select>${isA?`<button onclick="bkSelect()">🛡️ คัดเลือก</button><button onclick="bkAddPhoto()">🖼️ เพิ่มรูป (${bkPhotoList().length})</button>${saved?`<button onclick="bkExportPhotos()">📋 ลิงก์รูป</button><button onclick="bkClearPhotos()">🗑️ ล้างรูป</button>`:""}<button onclick="bkPrint()">⬇️ PDF</button>`:""}</div><div id="bkStage"></div><div class="bk-nav"><button onclick="bkShow(bkIdx-1)">‹</button><span id="bkNo"></span><button onclick="bkShow(bkIdx+1)">›</button></div>`;
+  ov.innerHTML=`<div class="bk-bar"><button onclick="bkClose()">✕ ปิด</button><select onchange="bkScope=this.value;bkIdx=0;bkRefresh()">${opt("all","ทั้งหมด",bkScope)}${opt("ginny","ถึงจินนี่ + จินเจ",bkScope)}${opt("jayna","ถึงเจน่า + จินเจ",bkScope)}</select><select onchange="bkSort=this.value;bkIdx=0;bkRefresh()">${opt("old","เก่า → ใหม่",bkSort)}${opt("new","ใหม่ → เก่า",bkSort)}${opt("to","แยกตามผู้รับ",bkSort)}</select>${isA?`<button onclick="bkSelect()">🛡️ คัดเลือก</button><button onclick="bkAddPhoto()">🖼️ เพิ่มรูป (${bkPhotoList().length})</button>${saved?`<button onclick="bkExportPhotos()">📋 ลิงก์รูป</button><button onclick="bkClearPhotos()">🗑️ ล้างรูป</button>`:""}<button id="bkZipBtn" onclick="bkZip()">🖼️ รูปการ์ด ZIP</button><button onclick="bkPrint()">⬇️ PDF</button>`:""}</div><div id="bkStage"></div><div class="bk-nav"><button onclick="bkShow(bkIdx-1)">‹</button><span id="bkNo"></span><button onclick="bkShow(bkIdx+1)">›</button></div>`;
   ov.classList.add("on");document.body.style.overflow="hidden";
   bkIdx=0;bkRefresh();
 }
