@@ -1,11 +1,11 @@
 const { getCol, getSession } = require('./_lib');
 
 const ADMIN_KEYS  = ['TICKETS', 'SERIES', 'MERCH', 'TRAVEL', 'BW_ORD', 'CUSTOM_TPL', 'TRENDS'];
-const HEAD_KEYS   = ['ABOUT', 'CUSTOM_ADMINS', 'BW_GIFTS', 'SITE_BG', 'PROFILE'];
+const HEAD_KEYS   = ['ABOUT', 'CUSTOM_ADMINS', 'BW_GIFTS', 'SITE_BG', 'SITE_VIDEO', 'PROFILE'];
 const OPEN_KEYS   = ['EVENTS', 'COMMU', 'BW_WISH', 'SEATMAPS'];
 const MEMBER_KEYS = ['EVENTS', 'COMMU', 'SEATMAPS']; // ต้องล็อกอินจริง (BW_WISH ใครก็เขียนได้เหมือนเดิม)
 const OBJ_KEYS    = ['CUSTOM_TPL', 'PROFILE'];
-const STR_KEYS    = ['SITE_BG'];
+const STR_KEYS    = ['SITE_BG', 'SITE_VIDEO'];
 const KNOWN = [...ADMIN_KEYS, ...HEAD_KEYS, ...OPEN_KEYS];
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -28,6 +28,7 @@ const clean = {
     const o = { id: it.id, type: it.type === 'ride' ? 'ride' : 'ticket' };
     for (const k of ['th_b', 'en_b', 'th_t', 'en_t', 'th_d', 'en_d'])
       if (typeof it[k] === 'string') o[k] = str(it[k], 300);
+    if (ID.test(String(it.tk))) o.tk = it.tk; // รหัสรายการกดบัตรที่ประกาศนี้ผูกอยู่
     return (o.th_t && o.th_d) ? o : null;
   },
   BW_WISH(it) {
@@ -37,7 +38,8 @@ const clean = {
       id: it.id, name, text,
       gift: ID.test(String(it.gift)) ? it.gift : 'sunflower',
       to: ['ginny', 'jayna', 'ginjay'].includes(it.to) ? it.to : 'ginjay',
-      at: Number.isFinite(it.at) ? it.at : Date.now()
+      at: Number.isFinite(it.at) ? it.at : Date.now(),
+      col: ['purple', 'yellow', 'white'].includes(it.col) ? it.col : 'white' // สีการ์ดที่ผู้เขียนเลือก
     };
   }
 };
