@@ -3125,5 +3125,91 @@ renderProf();
   loadMyPlan();
 loadDataFromDB();
 </script>
+  <!-- หน้าแรก "คำอวยพรทุกประการ" : วางก่อน </body> ของเว็บหลัก -->
+<style>
+#blessing>.bday-box{display:none!important}
+.pb{text-align:center;padding-top:18px}
+.pb h1{font-size:clamp(1.9rem,6vw,3rem);color:var(--w-purple);text-shadow:3px 3px 0 var(--w-yellow);line-height:1.6}
+.pb-covers{display:flex;flex-wrap:wrap;justify-content:center;gap:34px;margin:28px 0}
+.pb-cover{width:min(100%,340px);aspect-ratio:4/5;border-radius:18px;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;position:relative;color:#4c1d95;font-weight:700;background:linear-gradient(160deg,#ddd6fe,#fbcfe8 52%,#fde68a);box-shadow:8px 10px 0 #fff,0 22px 40px rgba(76,29,149,.3);transition:transform .25s}
+.pb-cover::before{content:"";position:absolute;inset:12px;border:2px dashed #8b5cf6;border-radius:12px}
+button.pb-cover:hover{transform:rotate(-2deg) translateY(-6px)}
+.pb-cover:focus-visible{outline:4px solid var(--accent);outline-offset:6px}
+.pb-cover .big{font-size:2.1rem;line-height:1.35}
+.pb-cover .ic{font-size:3.4rem;line-height:1.2}
+.pb-cover.wait{opacity:.6;background:var(--surface);color:var(--muted)}
+.pb-wall{columns:4 250px;column-gap:26px;text-align:left;margin-top:30px;padding:0 8px}
+.pb-wall .wish{display:inline-block;width:100%;margin:0 0 28px;break-inside:avoid;cursor:pointer}
+.pb-adm{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+@media(prefers-reduced-motion:reduce){.pb-cover{transition:none}}
+</style>
+<script>
+(function(){
+  const sec=document.getElementById("blessing");
+  if(!sec)return;
+  const KEY="#ginny2026",first=BW_WISH;
+  let limit=40;
+
+  const root=document.createElement("div");
+  root.className="pb";
+  root.innerHTML=`<div id="pbHome"></div><div id="pbAlbum" hidden><button class="chip" id="pbBack"></button><h1>Happy Birth Day Ginny 2026</h1><p id="pbCount"></p><div id="pbVideo"></div><div class="pb-wall" id="pbWall"></div><button class="bwm-btn" id="pbMore"></button></div><div class="pb-adm"></div>`;
+  sec.prepend(root);
+  const $=id=>document.getElementById(id);
+
+  /* ย้ายวิดีโอและปุ่มแอดมินเดิมมาไว้หน้าใหม่ */
+  $("pbVideo").append($("bwVideo"));
+  sec.querySelectorAll(".bday-box header .admin-only,.bday-box header .head-only").forEach(b=>root.querySelector(".pb-adm").append(b));
+
+  /* คำอวยพรของปี 2026 ที่ไม่ได้ส่งถึงเจน่าคนเดียว */
+  const list=()=>sortedBW().filter(w=>w.to!=="jayna"&&new Date(w.at).getFullYear()===2026);
+  const txt=s=>impEsc(bwPlain(s));
+
+  function card(w){
+    const g=BW_GIFTS.find(x=>x.id===w.gift)||BW_GIFTS[0],col=BW_COLS.includes(w.col)?w.col:"white",h=bwHash(w.id);
+    return `<article class="wish wc-${col}" tabindex="0" data-id="${impEsc(w.id)}" style="--rot:${(((h>>>12)%13)-6)/10}deg;--sr:${((h>>>18)%15)-7}deg">${bwTape(w.id,col)}<div class="w-top"><div class="w-who"><b>${txt(w.name||"Anonymous")}</b><small>${bwDate(w.at)}</small></div><span class="w-stk">${giftIcon(g)}</span></div><p class="w-msg">${txt(w.text)}</p></article>`;
+  }
+
+  function draw(){
+    const album=location.hash===KEY,loaded=BW_WISH!==first,L=loaded?list():[];
+    const count=loaded?T(`${L.length} คำอวยพร`,`${L.length} blessings`):T("กำลังเปิดซองคำอวยพร…","Opening the envelope…");
+    $("pbHome").hidden=album;
+    $("pbAlbum").hidden=!album;
+    $("pbHome").innerHTML=`<h1>${T("คำอวยพรทุกประการ","Every Blessing")}</h1><p>${T("ปิดรับคำอวยพรแล้ว รอติดตามพรทุกประการอีกครั้งในวันเกิดเจน่า","Blessings are closed. See you again on Jayna's birthday")} 💛</p><div class="pb-covers"><button type="button" class="pb-cover" id="pbOpen"><span class="ic">🦙💌</span><span class="big">Happy Birth Day<br>Ginny 2026</span><span>${count}</span><span class="btn-submit">${T("เปิดอ่าน","Open")}</span></button><div class="pb-cover wait"><span class="ic">🐒🔒</span><span class="big">Jayna</span><span>${T("พบกันวันเกิดเจน่า 17 ก.พ.","Coming on Jayna's birthday, Feb 17")}</span></div></div>`;
+    $("pbOpen").onclick=()=>{location.hash=KEY;scrollTo(0,0);};
+    $("pbBack").textContent=T("← กลับไปเลือกการ์ด","← Back to cards");
+    $("pbCount").textContent=count+" 💜";
+    $("pbWall").innerHTML=album?L.slice(0,limit).map(card).join(""):"";
+    $("pbMore").hidden=L.length<=limit;
+    $("pbMore").textContent=T("อ่านคำอวยพรเพิ่ม 💌","Read more 💌");
+  }
+
+  function open(id){
+    const w=BW_WISH.find(x=>x.id===id);if(!w)return;
+    const d=$("dlg"),adm=cRole==="admin"||cRole==="head_admin";
+    d.innerHTML=card(w)+`<div style="display:flex;gap:10px;justify-content:center;margin-top:18px">${adm?`<button class="chip" id="pbDel" style="color:#d6336c">🗑️ ${T("ลบ","Delete")}</button>`:""}<button class="btn-submit" id="pbClose">${T("ปิด","Close")}</button></div>`;
+    $("pbClose").onclick=()=>d.close();
+    if(adm)$("pbDel").onclick=()=>{d.close();deleteBW(w.id);};
+    d.showModal();
+  }
+
+  $("pbBack").onclick=()=>{location.hash="";};
+  $("pbMore").onclick=()=>{limit+=40;draw();};
+  $("pbWall").onclick=e=>{const a=e.target.closest(".wish");if(a)open(a.dataset.id);};
+  $("pbWall").onkeydown=e=>{if(e.key==="Enter")$("pbWall").onclick(e);};
+  addEventListener("hashchange",draw);
+
+  /* แทนกำแพงเดิม และปิดการส่งคำอวยพร */
+  window.renderBW=draw;
+  window.bwSave=()=>alert(T("ปิดรับคำอวยพรแล้ว","Blessings are closed"));
+
+  const tab=document.querySelector('nav button[data-t="blessing"] span[data-th]');
+  if(tab){
+    tab.setAttribute("data-th","พรทุกประการ");
+    tab.setAttribute("data-en","Blessings");
+    tab.textContent=T("พรทุกประการ","Blessings");
+  }
+  draw();
+})();
+</script>
 </body>
 </html>
