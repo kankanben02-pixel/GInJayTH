@@ -1,12 +1,17 @@
 const { getCol, getSession } = require('./_lib');
 
-const ADMIN_KEYS  = ['TICKETS', 'SERIES', 'MERCH', 'TRAVEL', 'BW_ORD', 'CUSTOM_TPL', 'TRENDS'];
+const ADMIN_KEYS  = ['TICKETS', 'SERIES', 'MERCH', 'TRAVEL', 'BW_ORD', 'BW_WISH', 'CUSTOM_TPL', 'TRENDS'];
 const HEAD_KEYS   = ['ABOUT', 'CUSTOM_ADMINS', 'BW_GIFTS', 'SITE_BG', 'SITE_VIDEO', 'PROFILE'];
-const OPEN_KEYS   = ['EVENTS', 'COMMU', 'BW_WISH', 'SEATMAPS'];
-const MEMBER_KEYS = ['EVENTS', 'COMMU', 'SEATMAPS']; // ต้องล็อกอินจริง (BW_WISH ใครก็เขียนได้เหมือนเดิม)
+const OPEN_KEYS   = ['EVENTS', 'COMMU', 'SEATMAPS'];
+const MEMBER_KEYS = ['EVENTS', 'COMMU', 'SEATMAPS']; // ต้องล็อกอินจริง
 const OBJ_KEYS    = ['CUSTOM_TPL', 'PROFILE'];
 const STR_KEYS    = ['SITE_BG', 'SITE_VIDEO'];
 const KNOWN = [...ADMIN_KEYS, ...HEAD_KEYS, ...OPEN_KEYS];
+
+// ช่วงเปิดรับคำอวยพรเจน่า (เวลาไทย) ต้องตรงกับ J_OPEN / J_CLOSE ใน index.html
+const J_OPEN  = Date.parse('2027-02-17T00:00:00+07:00');
+const J_CLOSE = Date.parse('2027-02-18T00:00:00+07:00');
+const MAX_WISH = 10000;
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const URLRE = /^https?:\/\/[^\s"'<>]{1,500}$/;
@@ -37,12 +42,29 @@ const clean = {
     return {
       id: it.id, name, text,
       gift: ID.test(String(it.gift)) ? it.gift : 'sunflower',
-      to: ['ginny', 'jayna', 'ginjay'].includes(it.to) ? it.to : 'ginjay',
-      at: Number.isFinite(it.at) ? it.at : Date.now(),
-      col: ['purple', 'yellow', 'white'].includes(it.col) ? it.col : 'white' // สีการ์ดที่ผู้เขียนเลือก
+      to: ['jayna', 'ginjay'].includes(it.to) ? it.to : 'jayna',
+      at: Date.now(), // ใช้เวลาของเซิร์ฟเวอร์เท่านั้น
+      col: it.col === 'white' ? 'white' : 'yellow'
     };
   }
 };
+
+// เพิ่มพร 1 ใบแบบ atomic: ส่งพร้อมกันหลายคนก็ไม่ทับกัน
+async function addWish(col, it) {
+  if (!it || typeof it !== 'object' || !ID.test(String(it.id))) return false;
+  const wish = clean.BW_WISH(it);
+  if (!wish) return false;
+  try {
+    await col.updateOne({ _id: 'BW_WISH' }, { $setOnInsert: { value: [] } }, { upsert: true });
+  } catch (e) {
+    if (e.code !== 11000) throw e; // มีคนสร้างเอกสารพร้อมกันพอดี
+  }
+  const r = await col.updateOne(
+    { _id: 'BW_WISH', 'value.id': { $ne: wish.id }, [`value.${MAX_WISH - 1}`]: { $exists: false } },
+    { $push: { value: wish } }
+  );
+  return r.modifiedCount === 1;
+}
 
 // สมาชิกจองที่นั่งได้อย่างเดียว ชื่อบนที่นั่งใช้ชื่อบัญชีที่ล็อกอินจริง
 function mergeSeats(old, inc, sess) {
@@ -104,6 +126,21 @@ module.exports = async (req, res) => {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Bad request' });
+
+    // ส่งพรใหม่ (ทุกคน เฉพาะช่วงเวลาที่เปิด)
+    if ('BW_NEW' in body) {
+      const now = Date.now();
+      if (now < J_OPEN || now >= J_CLOSE) return res.status(403).json({ error: 'Closed' });
+      if (!(await addWish(col, body.BW_NEW))) return res.status(400).json({ error: 'Wish not saved' });
+      return res.status(200).json({ saved: ['BW_WISH'], denied: [] });
+    }
+
+    // ลบพร 1 ใบ (แอดมิน) โดยไม่เขียนทับทั้งชุด
+    if ('BW_DEL' in body) {
+      if (!isAdmin || !ID.test(String(body.BW_DEL))) return res.status(403).json({ error: 'Forbidden' });
+      await col.updateOne({ _id: 'BW_WISH' }, { $pull: { value: { id: String(body.BW_DEL) } } });
+      return res.status(200).json({ saved: ['BW_WISH'], denied: [] });
+    }
 
     const saved = [], denied = [];
     for (const key of Object.keys(body)) {
