@@ -9,7 +9,7 @@ const STR_KEYS    = ['SITE_BG', 'SITE_VIDEO'];
 const KNOWN = [...ADMIN_KEYS, ...HEAD_KEYS, ...OPEN_KEYS];
 
 // ช่วงเปิดรับคำอวยพรเจน่า (เวลาไทย) ต้องตรงกับ J_OPEN / J_CLOSE ใน index.html
-const J_OPEN  = Date.parse('2027-02-17T00:00:00+07:00');
+const J_OPEN  = Date.parse('2026-12-17T00:00:00+07:00');
 const J_CLOSE = Date.parse('2027-02-18T00:00:00+07:00');
 const MAX_WISH = 10000;
 
